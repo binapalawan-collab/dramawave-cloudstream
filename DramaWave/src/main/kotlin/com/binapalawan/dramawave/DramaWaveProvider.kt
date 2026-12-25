@@ -41,7 +41,7 @@ class DramaWaveProvider : MainAPI() {
             val items = section.items.orEmpty().mapNotNull(::toResult)
             if (items.isEmpty()) null else HomePageList(section.title ?: name, items)
         }
-        return HomePageResponse(rows, false)
+        return newHomePageResponse(rows, false)
     }
 
     private suspend fun episodes(id: String): List<EpisodeInfo> {
