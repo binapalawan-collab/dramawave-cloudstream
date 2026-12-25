@@ -21,6 +21,15 @@ class DramaWaveProvider : MainAPI() {
     private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,128}"))
     private fun secureUrl(s: String?) = s?.takeIf { it.startsWith("https://") }
 
+    private suspend fun catalogRequest(url: String): String {
+        val response = app.get(url)
+        if (response.code !in 200..299) {
+            throw IllegalStateException("DramaWave catalogue: HTTP ${response.code}" +
+                if (response.code == 401 || response.code == 403) " — API authorization required" else "")
+        }
+        return response.text
+    }
+
     private fun toResult(d: Drama): SearchResponse? {
         val id = d.id?.takeIf(::validId) ?: return null
         val title = d.title?.takeIf { it.isNotBlank() } ?: return null
@@ -30,17 +39,21 @@ class DramaWaveProvider : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val body = app.get("$mainUrl/search?keyword=${enc(query)}").text
-        return tryParseJson<Catalog>(body)?.data.orEmpty().mapNotNull(::toResult)
+        val body = catalogRequest("$mainUrl/search?keyword=${enc(query)}")
+        val catalogue = tryParseJson<Catalog>(body)
+        val items = catalogue?.results ?: catalogue?.data
+            ?: throw IllegalStateException("DramaWave search: unexpected API response")
+        return items.mapNotNull(::toResult)
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val body = app.get("$mainUrl/home?lang=en&page=$page").text
+        val body = catalogRequest("$mainUrl/home?lang=en&page=$page")
         val feed = tryParseJson<Feed>(body)
         val rows = feed?.sections.orEmpty().mapNotNull { section ->
             val items = section.items.orEmpty().mapNotNull(::toResult)
             if (items.isEmpty()) null else HomePageList(section.title ?: name, items)
         }
+        if (rows.isEmpty()) throw IllegalStateException("DramaWave catalogue: no readable sections returned by API")
         return newHomePageResponse(rows, false)
     }
 
@@ -89,7 +102,7 @@ class DramaWaveProvider : MainAPI() {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class Drama(val id: String? = null, val title: String? = null, val cover: String? = null, val synopsis: String? = null)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    data class Catalog(val data: List<Drama>? = null)
+    data class Catalog(val data: List<Drama>? = null, val results: List<Drama>? = null)
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class Section(val title: String? = null, val items: List<Drama>? = null)
     @JsonIgnoreProperties(ignoreUnknown = true)
