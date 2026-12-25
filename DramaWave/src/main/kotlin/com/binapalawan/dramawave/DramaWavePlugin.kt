@@ -1,12 +1,11 @@
 package com.binapalawan.dramawave
 
-import android.content.Context
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
-import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.plugins.BasePlugin
 
 @CloudstreamPlugin
-class DramaWavePlugin : Plugin() {
-    override fun load(context: Context) {
+class DramaWavePlugin : BasePlugin() {
+    override fun load() {
         registerMainAPI(DramaWaveProvider())
     }
 }
