@@ -1,0 +1,8 @@
+{
+  "name": "DramaWave CloudStream (Experimental)",
+  "description": "Unofficial; pending build and playback verification",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/binapalawan-collab/dramawave-cloudstream/builds/plugins.json"
+  ]
+}
