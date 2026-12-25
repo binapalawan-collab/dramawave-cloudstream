@@ -1,10 +1,13 @@
-name: Build experimental extension
+name: Build and publish experimental extension
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: dramawave-builds
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,10 +21,48 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle --no-daemon make makePluginsJson
+      - name: Validate and stage experimental package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dramawave-release"
+          cp DramaWave/build/DramaWave.cs3 "$RUNNER_TEMP/dramawave-release/"
+          cp build/plugins.json "$RUNNER_TEMP/dramawave-release/"
+          cp repo.json "$RUNNER_TEMP/dramawave-release/"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "dramawave-release"
+          f = p / "plugins.json"
+          entries = json.loads(f.read_text())
+          assert isinstance(entries, list) and len(entries) == 1, "Expected exactly one plugin"
+          assert (p / "DramaWave.cs3").stat().st_size > 0
+          entries[0]["url"] = "https://raw.githubusercontent.com/binapalawan-collab/dramawave-cloudstream/builds/DramaWave.cs3"
+          f.write_text(json.dumps(entries, indent=2) + "\n")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: experimental-dramawave
-          path: |
-            DramaWave/build/*.cs3
-            build/plugins.json
+          path: ${{ runner.temp }}/dramawave-release/
           if-no-files-found: error
+      - name: Publish experimental package to builds
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/dramawave-publish"
+          if git ls-remote --exit-code --heads origin builds >/dev/null; then
+            git fetch origin refs/heads/builds
+            git worktree add --detach "$dest" FETCH_HEAD
+          else
+            git worktree add --detach "$dest" HEAD
+            git -C "$dest" switch --orphan builds
+          fi
+          cp "$RUNNER_TEMP/dramawave-release/"* "$dest/"
+          git -C "$dest" config user.name "github-actions[bot]"
+          git -C "$dest" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$dest" add DramaWave.cs3 plugins.json repo.json
+          if ! git -C "$dest" diff --cached --quiet; then
+            git -C "$dest" commit -m "Publish experimental build $GITHUB_SHA"
+          fi
+          git -C "$dest" push origin HEAD:refs/heads/builds
