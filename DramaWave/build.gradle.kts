@@ -1,5 +1,5 @@
 import com.lagradost.cloudstream3.gradle.CloudstreamExtension
-version = 1
+version = 2
 extensions.getByName<CloudstreamExtension>("cloudstream").apply {
     description = "Experimental DramaWave provider; unlocked episodes only; unverified API"
     authors = listOf("binapalawan-collab")
